@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Expense Tracker</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: Arial, sans-serif; background: #f0f2f5; color: #333; }
+    header { background: #2c3e50; color: white; padding: 16px 24px; font-size: 1.4rem; font-weight: bold; }
+    .container { max-width: 860px; margin: 24px auto; padding: 0 16px; }
+    .card { background: white; border-radius: 8px; padding: 20px; margin-bottom: 20px; box-shadow: 0 1px 4px rgba(0,0,0,0.1); }
+    h2 { margin-bottom: 14px; font-size: 1rem; color: #555; text-transform: uppercase; letter-spacing: .5px; }
+    .form-row { display: flex; gap: 10px; flex-wrap: wrap; }
+    input, select { flex: 1; min-width: 140px; padding: 9px 12px; border: 1px solid #ccc; border-radius: 6px; font-size: .95rem; }
+    button.add-btn { padding: 9px 20px; background: #2980b9; color: white; border: none; border-radius: 6px; cursor: pointer; font-size: .95rem; }
+    button.add-btn:hover { background: #1f6391; }
+    .summary-grid { display: flex; gap: 12px; flex-wrap: wrap; }
+    .summary-box { flex: 1; min-width: 120px; background: #eaf4fb; border-radius: 6px; padding: 12px 16px; text-align: center; }
+    .summary-box .label { font-size: .8rem; color: #666; }
+    .summary-box .value { font-size: 1.3rem; font-weight: bold; color: #2c3e50; margin-top: 4px; }
+    table { width: 100%; border-collapse: collapse; font-size: .93rem; }
+    th { text-align: left; padding: 10px 12px; background: #f7f8fa; border-bottom: 2px solid #e0e0e0; color: #555; }
+    td { padding: 10px 12px; border-bottom: 1px solid #f0f0f0; }
+    tr:hover td { background: #fafafa; }
+    .del-btn { background: none; border: none; color: #e74c3c; cursor: pointer; font-size: 1rem; }
+    .del-btn:hover { color: #c0392b; }
+    .badge { display: inline-block; padding: 2px 10px; border-radius: 12px; font-size: .8rem; background: #dfe6e9; color: #2c3e50; }
+    .empty { text-align: center; color: #aaa; padding: 20px; }
+  </style>
+</head>
+<body>
+  <header>💰 Expense Tracker</header>
+  <div class="container">
+
+    <div class="card">
+      <h2>Add Expense</h2>
+      <div class="form-row">
+        <input id="desc" type="text" placeholder="Description" />
+        <input id="amount" type="number" placeholder="Amount ($)" min="0" step="0.01" />
+        <select id="category">
+          <option value="">Category</option>
+          <option>Food</option><option>Transport</option><option>Housing</option>
+          <option>Health</option><option>Entertainment</option><option>Shopping</option><option>Other</option>
+        </select>
+        <input id="date" type="date" />
+        <button class="add-btn" onclick="addExpense()">Add</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Summary</h2>
+      <div class="summary-grid" id="summary"></div>
+    </div>
+
+    <div class="card">
+      <h2>Expenses</h2>
+      <table>
+        <thead><tr><th>Date</th><th>Description</th><th>Category</th><th>Amount</th><th></th></tr></thead>
+        <tbody id="expense-list"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <script>
+    const today = new Date().toISOString().split("T")[0];
+    document.getElementById("date").value = today;
+
+    async function loadExpenses() {
+      const [expRes, sumRes] = await Promise.all([fetch("/expenses"), fetch("/expenses/summary")]);
+      const expenses = await expRes.json();
+      const summary = await sumRes.json();
+
+      const tbody = document.getElementById("expense-list");
+      tbody.innerHTML = expenses.length === 0
+        ? `<tr><td colspan="5" class="empty">No expenses yet.</td></tr>`
+        : expenses.map(e => `
+          <tr>
+            <td>${e.date}</td>
+            <td>${e.description}</td>
+            <td><span class="badge">${e.category}</span></td>
+            <td>$${e.amount.toFixed(2)}</td>
+            <td><button class="del-btn" onclick="deleteExpense(${e.id})">🗑</button></td>
+          </tr>`).join("");
+
+      const summaryEl = document.getElementById("summary");
+      const cats = Object.entries(summary.by_category || {});
+      summaryEl.innerHTML = `
+        <div class="summary-box"><div class="label">Total</div><div class="value">$${summary.total.toFixed(2)}</div></div>
+        ${cats.map(([k, v]) => `<div class="summary-box"><div class="label">${k}</div><div class="value">$${v.toFixed(2)}</div></div>`).join("")}
+      `;
+    }
+
+    async function addExpense() {
+      const desc = document.getElementById("desc").value.trim();
+      const amount = document.getElementById("amount").value;
+      const category = document.getElementById("category").value;
+      const date = document.getElementById("date").value;
+      if (!desc || !amount || !category) return alert("Please fill all fields.");
+      await fetch("/expenses", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ description: desc, amount, category, date })
+      });
+      document.getElementById("desc").value = "";
+      document.getElementById("amount").value = "";
+      document.getElementById("category").value = "";
+      document.getElementById("date").value = today;
+      loadExpenses();
+    }
+
+    async function deleteExpense(id) {
+      if (!confirm("Delete this expense?")) return;
+      await fetch(`/expenses/${id}`, { method: "DELETE" });
+      loadExpenses();
+    }
+
+    loadExpenses();
+  </script>
+</body>
+</html>
